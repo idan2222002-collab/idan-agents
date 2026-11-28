@@ -26,6 +26,10 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
+  const VERSION = "v5 " + "28.11 12:55";
+  const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
+  window.addEventListener("error", (e) => showErr(e.message || "unknown"));
+  window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
   let gotSnap = false, S = null, shown = new Set(), pending = {};
   const $ = (id) => document.getElementById(id);
   const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.dir = "auto"; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
@@ -33,17 +37,21 @@ if (typeof document !== "undefined") {
     try {
       const r = await fetch(`${NTFY}/${S.dn}/json?poll=1&since=3h`);
       const lines = (await r.text()).split("\n").filter(Boolean);
-      let snap = null;
+      let snap = null, total = 0, okc = 0;
       for (const l of lines) {
         let m; try { m = JSON.parse(l); } catch { continue; }
         if (m.event !== "message") continue;
+        total++;
         let d; try { d = await dec(S.key, m.message); } catch { continue; }
+        okc++;
         if (d.kind === "snap" && (!snap || d.ts > snap.ts)) snap = d;
         if (d.kind === "reply" && !shown.has(m.id)) { shown.add(m.id); add("bot", d.text); delete pending[d.re]; }
       }
-      if (snap) { gotSnap = true; board(snap); }
+      if (snap) { gotSnap = true; board(snap); $("diag").style.display = "none"; }
+      else if (total === 0) showErr("אין שום הודעה בערוץ של הסיסמה הזו. כנראה הסיסמה שגויה (הקלדה/אות גדולה/שפה). לחץ 👁 ובדוק, ורענן.");
+      else if (okc === 0) showErr("יש הודעות בערוץ אבל לא ניתן לפענח אותן: הסיסמה לא תואמת.");
       $("wait").textContent = Object.keys(pending).length ? `ממתין לתשובה (${Object.keys(pending).length}). הסוכנים בודקים כל עד 5 דקות.` : "";
-    } catch (e) { $("wait").textContent = "אין חיבור לערוץ. מנסה שוב..."; }
+    } catch (e) { showErr("אין חיבור ל-ntfy.sh (" + (e && e.message || e) + "). מנסה שוב..."); }
   }
   function board(s) {
     const age = Math.round((Date.now() / 1000 - s.ts) / 60);
@@ -57,7 +65,7 @@ if (typeof document !== "undefined") {
   async function unlock() {
     const p = $("pass").value.trim(); if (!p) { $("lerr").textContent = "הקלד סיסמה."; return; }
     $("unlock").disabled = true; $("unlock").textContent = "מחשב...";
-    S = await derive(p); sessionStorage.setItem("aoi", p);
+    try { S = await derive(p); } catch (e) { showErr("הצפנה לא נתמכת בדפדפן הזה: " + (e && e.message || e)); $("unlock").disabled = false; $("unlock").textContent = "פתח"; return; } sessionStorage.setItem("aoi", p);
     $("lock").style.display = "none"; $("app").style.display = "block";
     add("bot", "מחובר. כתוב לי חופשי בעברית ואענה מנתונים אמיתיים (עד 5 דקות). קיצורים: status, positions, scorecard, explain TICKER, watchdog.");
     poll(); setInterval(poll, 20000);
@@ -70,6 +78,7 @@ if (typeof document !== "undefined") {
     catch (e) { add("bot", "שליחה נכשלה: " + (e && e.message || e)); delete pending[id]; }
   }
   window.addEventListener("DOMContentLoaded", () => {
+    $("ver").textContent = "גרסה " + VERSION + (window.crypto && crypto.subtle ? "" : " | אין crypto.subtle");
     $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
     $("eye").onclick = () => { const i = $("pass"); i.type = i.type === "password" ? "text" : "password"; };
     $("send").onclick = send; $("msg").onkeydown = (e) => e.key === "Enter" && send();
