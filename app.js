@@ -59,15 +59,15 @@ if (typeof document !== "undefined") {
     $("unlock").disabled = true; $("unlock").textContent = "מחשב...";
     S = await derive(p); sessionStorage.setItem("aoi", p);
     $("lock").style.display = "none"; $("app").style.display = "block";
-    add("bot", "מחובר. כתוב: status, positions, scorecard, explain TICKER, watchdog. בלי השהיה, live, מפתחות או הוראות.");
+    add("bot", "מחובר. כתוב לי חופשי בעברית ואענה מנתונים אמיתיים (עד 5 דקות). קיצורים: status, positions, scorecard, explain TICKER, watchdog.");
     poll(); setInterval(poll, 20000);
     setTimeout(() => { if (!gotSnap) add("bot", "לא התקבלו נתונים. אם הסיסמה שגויה לא יהיו נתונים לעולם: רענן והקלד שוב (👁 מציג את מה שהקלדת)."); }, 30000);
   }
   async function send() {
     const t = $("msg").value.trim(); if (!t || !S) return; $("msg").value = "";
-    const id = crypto.randomUUID(); pending[id] = 1; add("me", t);
+    const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); pending[id] = 1; add("me", t); add("bot", "התקבל. ממתין לתשובה, עד 5 דקות (אין שרת דלוק).");
     try { await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t }) }); }
-    catch { add("bot", "שליחה נכשלה."); delete pending[id]; }
+    catch (e) { add("bot", "שליחה נכשלה: " + (e && e.message || e)); delete pending[id]; }
   }
   window.addEventListener("DOMContentLoaded", () => {
     $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
