@@ -26,7 +26,7 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
-  const VERSION = "v2.1 28.11 13:06";
+  const VERSION = "v2.2 28.11 13:15 (מפתח אישי)";
   const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
   window.addEventListener("error", (e) => showErr(e.message || "unknown"));
   window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
@@ -65,7 +65,7 @@ if (typeof document !== "undefined") {
   async function unlock() {
     const p = $("pass").value.trim(); if (!p) { $("lerr").textContent = "הקלד סיסמה."; return; }
     $("unlock").disabled = true; $("unlock").textContent = "מחשב...";
-    try { S = await derive(p); } catch (e) { showErr("הצפנה לא נתמכת בדפדפן הזה: " + (e && e.message || e)); $("unlock").disabled = false; $("unlock").textContent = "פתח"; return; } sessionStorage.setItem("aoi", p);
+    try { S = await derive(p); } catch (e) { showErr("הצפנה לא נתמכת בדפדפן הזה: " + (e && e.message || e)); $("unlock").disabled = false; $("unlock").textContent = "פתח"; return; } if (p.length >= 20) localStorage.setItem("aoi_k", p);
     $("lock").style.display = "none"; $("app").style.display = "block";
     add("bot", "מחובר. כתוב לי חופשי בעברית ואענה מנתונים אמיתיים (עד 5 דקות). קיצורים: status, positions, scorecard, explain TICKER, watchdog.");
     poll(); setInterval(poll, 20000);
@@ -82,6 +82,10 @@ if (typeof document !== "undefined") {
     $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
     $("eye").onclick = () => { const i = $("pass"); i.type = i.type === "password" ? "text" : "password"; };
     $("send").onclick = send; $("msg").onkeydown = (e) => e.key === "Enter" && send();
-    const p = sessionStorage.getItem("aoi"); if (p) { $("pass").value = p; unlock(); }
+    const hm = location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
+    if (hm) { try { localStorage.setItem("aoi_k", hm[1]); } catch (e) { showErr("הדפדפן לא מאפשר שמירה (מצב פרטי?)"); } history.replaceState(null, "", location.pathname + location.search); }
+    let p = null; try { p = localStorage.getItem("aoi_k"); } catch (e) {}
+    if (p) { $("pass").value = p; unlock(); }
+    else $("lerr").textContent = "אין מפתח במכשיר הזה. פתח את הקישור האישי, או הדבק (Paste) את המפתח בשדה.";
   });
 }
