@@ -26,7 +26,7 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
-  const VERSION = "v2.3";
+  const VERSION = "v2.4";
   const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
   window.addEventListener("error", (e) => showErr(e.message || "unknown"));
   window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
@@ -68,20 +68,20 @@ if (typeof document !== "undefined") {
     try { S = await derive(p); } catch (e) { showErr("הצפנה לא נתמכת בדפדפן הזה: " + (e && e.message || e)); $("unlock").disabled = false; $("unlock").textContent = "פתח"; return; } if (p.length >= 20) localStorage.setItem("aoi_k", p);
     $("lock").style.display = "none"; $("app").style.display = "block";
     add("bot", "מחובר. כתוב לי חופשי בעברית ואענה מנתונים אמיתיים (עד 5 דקות). קיצורים: status, positions, scorecard, explain TICKER, watchdog.");
-    poll(); setInterval(poll, 20000);
+    $("ver").textContent += " | ערוץ " + S.up.slice(7, 12); poll(); setInterval(poll, 20000);
     setTimeout(() => { if (!gotSnap) add("bot", "לא התקבלו נתונים. אם הסיסמה שגויה לא יהיו נתונים לעולם: רענן והקלד שוב (👁 מציג את מה שהקלדת)."); }, 30000);
   }
   async function send() {
     const t = $("msg").value.trim(); if (!t || !S) return; $("msg").value = "";
     const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); pending[id] = 1; add("me", t); add("bot", "התקבל. ממתין לתשובה, עד 5 דקות (אין שרת דלוק).");
-    try { await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t }) }); }
+    try { const r = await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t }) }); if (!r.ok) { add("bot", "השרת דחה את ההודעה (קוד " + r.status + "). נסה שוב עוד דקה."); delete pending[id]; } else add("bot", "נשלח ✓ (ערוץ " + S.up.slice(7, 12) + ", קוד " + r.status + "). אם הערוץ לא תואם לשרת, לחץ \"החלף מפתח\" למטה."); }
     catch (e) { add("bot", "שליחה נכשלה: " + (e && e.message || e)); delete pending[id]; }
   }
   window.addEventListener("DOMContentLoaded", () => {
     $("ver").textContent = "גרסה " + VERSION + (window.crypto && crypto.subtle ? "" : " | אין crypto.subtle");
     $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
     $("eye").onclick = () => { const i = $("pass"); const on = i.style.webkitTextSecurity === "none"; i.style.webkitTextSecurity = on ? "disc" : "none"; };
-    $("send").onclick = send; $("msg").oninput = () => { $("cnt").textContent = "הקלדה נקלטה: " + $("msg").value.length + " תווים"; };
+    $("reset").onclick = () => { try { localStorage.removeItem("aoi_k"); } catch (e) {} location.reload(); }; $("send").onclick = send; $("msg").oninput = () => { $("cnt").textContent = "הקלדה נקלטה: " + $("msg").value.length + " תווים"; };
     $("pass").oninput = () => { $("pcnt").textContent = "נקלטו " + $("pass").value.length + " תווים"; };
     $("pass").onpaste = () => setTimeout(() => { $("pcnt").textContent = "נקלטו " + $("pass").value.length + " תווים"; }, 50);
     const hm = location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
