@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>הסוכנים של עידן (v2)</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0e1116;color:#e6e6e6}
+.w{max-width:720px;margin:0 auto;padding:14px}
+h1{font-size:18px;margin:6px 0 12px}
+input,button{font:inherit;font-size:16px;padding:10px;border-radius:8px;border:1px solid #333;background:#1a1f27;color:#e6e6e6}
+button{background:#2b6cb0;border:0;cursor:pointer}
+#board{background:#151a21;border-radius:8px;padding:10px;font-size:13px;line-height:1.6;margin-bottom:10px}
+#log{height:46vh;overflow:auto;background:#151a21;border-radius:8px;padding:8px}
+.m{padding:7px 10px;margin:6px 0;border-radius:8px;white-space:pre-wrap;max-width:90%}
+.me{background:#2b6cb0;margin-inline-start:auto}.bot{background:#222a35}
+#wait{font-size:12px;color:#aaa;min-height:16px;margin:6px 0}
+.row{display:flex;gap:8px}.row input{flex:1}
+small{color:#888}
+</style></head><body><div class="w">
+<h1>הסוכנים של עידן</h1>
+<div id="lock"><p>הקלד את הסיסמה שלך. היא לא נשמרת בעמוד ולא נשלחת לשום מקום.</p>
+<form id="lf" class="row" onsubmit="return false"><input id="pass" type="password" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" inputmode="text" placeholder="password"><button type="button" id="eye" aria-label="show">👁</button><button type="submit" id="unlock">פתח</button></form><div id="lerr" style="color:#f88;font-size:13px;min-height:18px;margin-top:6px"></div></div>
+<div id="app" style="display:none"><div id="board">טוען נתונים...</div>
+<div id="log"></div><div id="wait"></div>
+<div class="row"><input id="msg" dir="auto" enterkeyhint="send" autocapitalize="none" autocorrect="off" placeholder="כתוב הודעה חופשית..."><button id="send">שלח</button></div>
+<small>נייר בלבד. הסוכנים רק קוראים נתונים: אין השהיה, live, מפתחות או הוראות. רק Watchdog קיים כרגע. אין שרת דלוק: תשובות תוך עד 5 דקות.</small></div>
+</div><div id="diag" style="display:none;color:#f88;font-size:13px;margin-top:8px"></div><small id="ver" style="display:block;margin-top:8px"></small><script src="app.js?v=21"></script></body></html>
