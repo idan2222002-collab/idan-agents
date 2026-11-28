@@ -26,7 +26,7 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
-  const VERSION = "v2.2 28.11 13:15 (מפתח אישי)";
+  const VERSION = "v2.3";
   const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
   window.addEventListener("error", (e) => showErr(e.message || "unknown"));
   window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
@@ -80,8 +80,10 @@ if (typeof document !== "undefined") {
   window.addEventListener("DOMContentLoaded", () => {
     $("ver").textContent = "גרסה " + VERSION + (window.crypto && crypto.subtle ? "" : " | אין crypto.subtle");
     $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
-    $("eye").onclick = () => { const i = $("pass"); i.type = i.type === "password" ? "text" : "password"; };
-    $("send").onclick = send; $("msg").onkeydown = (e) => e.key === "Enter" && send();
+    $("eye").onclick = () => { const i = $("pass"); const on = i.style.webkitTextSecurity === "none"; i.style.webkitTextSecurity = on ? "disc" : "none"; };
+    $("send").onclick = send; $("msg").oninput = () => { $("cnt").textContent = "הקלדה נקלטה: " + $("msg").value.length + " תווים"; };
+    $("pass").oninput = () => { $("pcnt").textContent = "נקלטו " + $("pass").value.length + " תווים"; };
+    $("pass").onpaste = () => setTimeout(() => { $("pcnt").textContent = "נקלטו " + $("pass").value.length + " תווים"; }, 50);
     const hm = location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
     if (hm) { try { localStorage.setItem("aoi_k", hm[1]); } catch (e) { showErr("הדפדפן לא מאפשר שמירה (מצב פרטי?)"); } history.replaceState(null, "", location.pathname + location.search); }
     let p = null; try { p = localStorage.getItem("aoi_k"); } catch (e) {}
