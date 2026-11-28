@@ -26,7 +26,7 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
-  let S = null, shown = new Set(), pending = {};
+  let gotSnap = false, S = null, shown = new Set(), pending = {};
   const $ = (id) => document.getElementById(id);
   const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.dir = "auto"; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
   async function poll() {
@@ -41,7 +41,7 @@ if (typeof document !== "undefined") {
         if (d.kind === "snap" && (!snap || d.ts > snap.ts)) snap = d;
         if (d.kind === "reply" && !shown.has(m.id)) { shown.add(m.id); add("bot", d.text); delete pending[d.re]; }
       }
-      if (snap) board(snap);
+      if (snap) { gotSnap = true; board(snap); }
       $("wait").textContent = Object.keys(pending).length ? `ממתין לתשובה (${Object.keys(pending).length}). הסוכנים בודקים כל עד 5 דקות.` : "";
     } catch (e) { $("wait").textContent = "אין חיבור לערוץ. מנסה שוב..."; }
   }
@@ -55,12 +55,13 @@ if (typeof document !== "undefined") {
     row("סוכנים: " + Object.entries(s.agents).map(([k, v]) => `${k}: ${v}`).join(" | "));
   }
   async function unlock() {
-    const p = $("pass").value; if (!p) return;
+    const p = $("pass").value.trim(); if (!p) { $("lerr").textContent = "הקלד סיסמה."; return; }
     $("unlock").disabled = true; $("unlock").textContent = "מחשב...";
     S = await derive(p); sessionStorage.setItem("aoi", p);
     $("lock").style.display = "none"; $("app").style.display = "block";
     add("bot", "מחובר. כתוב: status, positions, scorecard, explain TICKER, watchdog. בלי השהיה, live, מפתחות או הוראות.");
     poll(); setInterval(poll, 20000);
+    setTimeout(() => { if (!gotSnap) add("bot", "לא התקבלו נתונים. אם הסיסמה שגויה לא יהיו נתונים לעולם: רענן והקלד שוב (👁 מציג את מה שהקלדת)."); }, 30000);
   }
   async function send() {
     const t = $("msg").value.trim(); if (!t || !S) return; $("msg").value = "";
@@ -69,7 +70,8 @@ if (typeof document !== "undefined") {
     catch { add("bot", "שליחה נכשלה."); delete pending[id]; }
   }
   window.addEventListener("DOMContentLoaded", () => {
-    $("unlock").onclick = unlock; $("pass").onkeydown = (e) => e.key === "Enter" && unlock();
+    $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
+    $("eye").onclick = () => { const i = $("pass"); i.type = i.type === "password" ? "text" : "password"; };
     $("send").onclick = send; $("msg").onkeydown = (e) => e.key === "Enter" && send();
     const p = sessionStorage.getItem("aoi"); if (p) { $("pass").value = p; unlock(); }
   });
