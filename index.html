@@ -5,7 +5,7 @@
 body{font-family:system-ui,sans-serif;margin:0;background:#0e1116;color:#e6e6e6}
 .w{max-width:720px;margin:0 auto;padding:14px}
 h1{font-size:18px;margin:6px 0 12px}
-input,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #333;background:#1a1f27;color:#e6e6e6}
+input,button{font:inherit;font-size:16px;padding:10px;border-radius:8px;border:1px solid #333;background:#1a1f27;color:#e6e6e6}
 button{background:#2b6cb0;border:0;cursor:pointer}
 #board{background:#151a21;border-radius:8px;padding:10px;font-size:13px;line-height:1.6;margin-bottom:10px}
 #log{height:46vh;overflow:auto;background:#151a21;border-radius:8px;padding:8px}
@@ -17,9 +17,9 @@ small{color:#888}
 </style></head><body><div class="w">
 <h1>הסוכנים של עידן</h1>
 <div id="lock"><p>הקלד את הסיסמה שלך. היא לא נשמרת בעמוד ולא נשלחת לשום מקום.</p>
-<div class="row"><input id="pass" type="password" autocomplete="off" placeholder="סיסמה"><button id="unlock">פתח</button></div></div>
+<form id="lf" class="row" onsubmit="return false"><input id="pass" type="password" dir="ltr" style="text-align:left" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" inputmode="text" placeholder="password"><button type="button" id="eye" aria-label="show">👁</button><button type="submit" id="unlock">פתח</button></form><div id="lerr" style="color:#f88;font-size:13px;min-height:18px;margin-top:6px"></div></div>
 <div id="app" style="display:none"><div id="board">טוען נתונים...</div>
 <div id="log"></div><div id="wait"></div>
-<div class="row"><input id="msg" placeholder="כתוב פקודה"><button id="send">שלח</button></div>
+<div class="row"><input id="msg" autocapitalize="none" autocorrect="off" placeholder="כתוב פקודה"><button id="send">שלח</button></div>
 <small>נייר בלבד. קריאה בלבד: אין השהיה, live, מפתחות או הוראות. אין שרת דלוק: תשובות תוך עד 5 דקות.</small></div>
 </div><script src="app.js"></script></body></html>
