@@ -26,18 +26,26 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
-  const VERSION = "v2.4";
+  const VERSION = "v2.5";
   const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
   window.addEventListener("error", (e) => showErr(e.message || "unknown"));
   window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
-  let gotSnap = false, S = null, shown = new Set(), pending = {};
+  let FEED = [], ROOM = "system", gotSnap = false, S = null, shown = new Set(), pending = {};
   const $ = (id) => document.getElementById(id);
   const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.dir = "auto"; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
+  const ROOMS = { system: "System of a Up", income: "הגשמה כספית", shachar: "Shachar" };
+  function renderFeed() {
+    const el = $("feed"); if (!el) return; el.innerHTML = "";
+    const rows = FEED.filter((d) => (d.room || "system") === ROOM).sort((x, y) => x.ts - y.ts).slice(-40);
+    if (!rows.length) { el.textContent = ROOM === "system" ? "עוד אין פעילות. כשה-Relay מריץ סבב, כל שלב יופיע כאן." : "החדר הזה עוד לא הופעל (בתכנון). חדר System of a Up הוא הראשון."; return; }
+    for (const d of rows) { const r = document.createElement("div"); r.className = "f"; r.dir = "auto"; const t = new Date(d.ts * 1000).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); r.textContent = t + "  " + d.from + " ← " + (d.to ? d.to + ": " : "") + d.text; el.appendChild(r); }
+    el.scrollTop = 1e9;
+  }
   async function poll() {
     try {
       const r = await fetch(`${NTFY}/${S.dn}/json?poll=1&since=3h`);
       const lines = (await r.text()).split("\n").filter(Boolean);
-      let snap = null, total = 0, okc = 0;
+      let snap = null, total = 0, okc = 0; const feed = [];
       for (const l of lines) {
         let m; try { m = JSON.parse(l); } catch { continue; }
         if (m.event !== "message") continue;
@@ -45,8 +53,10 @@ if (typeof document !== "undefined") {
         let d; try { d = await dec(S.key, m.message); } catch { continue; }
         okc++;
         if (d.kind === "snap" && (!snap || d.ts > snap.ts)) snap = d;
+        if (d.kind === "feed") feed.push(d);
         if (d.kind === "reply" && !shown.has(m.id)) { shown.add(m.id); add("bot", d.text); delete pending[d.re]; }
       }
+      FEED = feed; renderFeed();
       if (snap) { gotSnap = true; board(snap); $("diag").style.display = "none"; }
       else if (total === 0) showErr("אין שום הודעה בערוץ של הסיסמה הזו. כנראה הסיסמה שגויה (הקלדה/אות גדולה/שפה). לחץ 👁 ובדוק, ורענן.");
       else if (okc === 0) showErr("יש הודעות בערוץ אבל לא ניתן לפענח אותן: הסיסמה לא תואמת.");
@@ -68,20 +78,21 @@ if (typeof document !== "undefined") {
     try { S = await derive(p); } catch (e) { showErr("הצפנה לא נתמכת בדפדפן הזה: " + (e && e.message || e)); $("unlock").disabled = false; $("unlock").textContent = "פתח"; return; } if (p.length >= 20) localStorage.setItem("aoi_k", p);
     $("lock").style.display = "none"; $("app").style.display = "block";
     add("bot", "מחובר. כתוב לי חופשי בעברית ואענה מנתונים אמיתיים (עד 5 דקות). קיצורים: status, positions, scorecard, explain TICKER, watchdog.");
-    $("ver").textContent += " | ערוץ " + S.up.slice(7, 12); poll(); setInterval(poll, 20000);
+    $("ver").textContent += " | ערוץ " + S.up.slice(7, 12); poll(); setInterval(poll, 8000);
     setTimeout(() => { if (!gotSnap) add("bot", "לא התקבלו נתונים. אם הסיסמה שגויה לא יהיו נתונים לעולם: רענן והקלד שוב (👁 מציג את מה שהקלדת)."); }, 30000);
   }
   async function send() {
     const t = $("msg").value.trim(); if (!t || !S) return; $("msg").value = "";
     const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); pending[id] = 1; add("me", t); add("bot", "התקבל. ממתין לתשובה, עד 5 דקות (אין שרת דלוק).");
-    try { const r = await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t }) }); if (!r.ok) { add("bot", "השרת דחה את ההודעה (קוד " + r.status + "). נסה שוב עוד דקה."); delete pending[id]; } else add("bot", "נשלח ✓ (ערוץ " + S.up.slice(7, 12) + ", קוד " + r.status + "). אם הערוץ לא תואם לשרת, לחץ \"החלף מפתח\" למטה."); }
+    try { const r = await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t, room: ROOM }) }); if (!r.ok) { add("bot", "השרת דחה את ההודעה (קוד " + r.status + "). נסה שוב עוד דקה."); delete pending[id]; } else add("bot", "נשלח ✓ (ערוץ " + S.up.slice(7, 12) + ", קוד " + r.status + "). אם הערוץ לא תואם לשרת, לחץ \"החלף מפתח\" למטה."); }
     catch (e) { add("bot", "שליחה נכשלה: " + (e && e.message || e)); delete pending[id]; }
   }
   window.addEventListener("DOMContentLoaded", () => {
     $("ver").textContent = "גרסה " + VERSION + (window.crypto && crypto.subtle ? "" : " | אין crypto.subtle");
     $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
     $("eye").onclick = () => { const i = $("pass"); const on = i.style.webkitTextSecurity === "none"; i.style.webkitTextSecurity = on ? "disc" : "none"; };
-    $("reset").onclick = () => { try { localStorage.removeItem("aoi_k"); } catch (e) {} location.reload(); }; $("send").onclick = send; $("msg").oninput = () => { $("cnt").textContent = "הקלדה נקלטה: " + $("msg").value.length + " תווים"; };
+    $("reset").onclick = () => { try { localStorage.removeItem("aoi_k"); } catch (e) {} location.reload(); }; document.querySelectorAll(".tab").forEach((b) => { b.onclick = () => { ROOM = b.dataset.room; document.querySelectorAll(".tab").forEach((x) => (x.style.opacity = x === b ? 1 : 0.5)); renderFeed(); }; });
+    $("send").onclick = send; $("msg").oninput = () => { $("cnt").textContent = "הקלדה נקלטה: " + $("msg").value.length + " תווים"; };
     $("pass").oninput = () => { $("pcnt").textContent = "נקלטו " + $("pass").value.length + " תווים"; };
     $("pass").onpaste = () => setTimeout(() => { $("pcnt").textContent = "נקלטו " + $("pass").value.length + " תווים"; }, 50);
     const hm = location.hash.match(/k=([A-Za-z0-9_-]{20,})/);
