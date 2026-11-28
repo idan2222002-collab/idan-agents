@@ -1,0 +1,76 @@
+// AGENTS chat page logic. No keys in this file. Passphrase is typed by the user and kept in memory/sessionStorage only.
+const SALT = "agents-of-idan-v1", ITER = 200000, NTFY = "https://ntfy.sh";
+const enc8 = new TextEncoder(), dec8 = new TextDecoder();
+const b64e = (u8) => { let s = ""; u8.forEach((b) => (s += String.fromCharCode(b))); return btoa(s); };
+const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function derive(pass) {
+  const base = await crypto.subtle.importKey("raw", enc8.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc8.encode(SALT), iterations: ITER }, base, 512));
+  const key = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
+  const tid = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bits.slice(32)))).slice(0, 24);
+  return { key, up: "aoi-up-" + tid, dn: "aoi-dn-" + tid };
+}
+async function enc(key, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc8.encode(JSON.stringify(obj))));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return b64e(out);
+}
+async function dec(key, s) {
+  const raw = b64d(s);
+  return JSON.parse(dec8.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12))));
+}
+if (typeof module !== "undefined") module.exports = { derive, enc, dec };
+
+// ---------- UI (browser only) ----------
+if (typeof document !== "undefined") {
+  let S = null, shown = new Set(), pending = {};
+  const $ = (id) => document.getElementById(id);
+  const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
+  async function poll() {
+    try {
+      const r = await fetch(`${NTFY}/${S.dn}/json?poll=1&since=3h`);
+      const lines = (await r.text()).split("\n").filter(Boolean);
+      let snap = null;
+      for (const l of lines) {
+        let m; try { m = JSON.parse(l); } catch { continue; }
+        if (m.event !== "message") continue;
+        let d; try { d = await dec(S.key, m.message); } catch { continue; }
+        if (d.kind === "snap" && (!snap || d.ts > snap.ts)) snap = d;
+        if (d.kind === "reply" && !shown.has(m.id)) { shown.add(m.id); add("bot", d.text); delete pending[d.re]; }
+      }
+      if (snap) board(snap);
+      $("wait").textContent = Object.keys(pending).length ? `ממתין לתשובה (${Object.keys(pending).length}). הסוכנים בודקים כל עד 5 דקות.` : "";
+    } catch (e) { $("wait").textContent = "אין חיבור לערוץ. מנסה שוב..."; }
+  }
+  function board(s) {
+    const age = Math.round((Date.now() / 1000 - s.ts) / 60);
+    $("board").innerHTML = "";
+    const row = (t) => { const d = document.createElement("div"); d.textContent = t; $("board").appendChild(d); };
+    row(`נתונים מלפני ${age} דק'. Equity $${s.equity}, מזומן $${s.cash}, tick לפני ${s.tick_age_min} דק'.`);
+    row(`פוזיציות (${s.positions.length}): ` + s.positions.map((p) => `${p.s} x${p.q}`).join(", "));
+    row(`Watchdog: ${s.watchdog.n} ממצאים, ${s.watchdog.critical} קריטיים.`);
+    row("סוכנים: " + Object.entries(s.agents).map(([k, v]) => `${k}: ${v}`).join(" | "));
+  }
+  async function unlock() {
+    const p = $("pass").value; if (!p) return;
+    $("unlock").disabled = true; $("unlock").textContent = "מחשב...";
+    S = await derive(p); sessionStorage.setItem("aoi", p);
+    $("lock").style.display = "none"; $("app").style.display = "block";
+    add("bot", "מחובר. כתוב: status, positions, scorecard, explain TICKER, watchdog. בלי השהיה, live, מפתחות או הוראות.");
+    poll(); setInterval(poll, 20000);
+  }
+  async function send() {
+    const t = $("msg").value.trim(); if (!t || !S) return; $("msg").value = "";
+    const id = crypto.randomUUID(); pending[id] = 1; add("me", t);
+    try { await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t }) }); }
+    catch { add("bot", "שליחה נכשלה."); delete pending[id]; }
+  }
+  window.addEventListener("DOMContentLoaded", () => {
+    $("unlock").onclick = unlock; $("pass").onkeydown = (e) => e.key === "Enter" && unlock();
+    $("send").onclick = send; $("msg").onkeydown = (e) => e.key === "Enter" && send();
+    const p = sessionStorage.getItem("aoi"); if (p) { $("pass").value = p; unlock(); }
+  });
+}
