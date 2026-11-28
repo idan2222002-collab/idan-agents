@@ -1,0 +1,87 @@
+// AGENTS chat page logic. No keys in this file. Passphrase is typed by the user and kept in memory/sessionStorage only.
+const SALT = "agents-of-idan-v1", ITER = 200000, NTFY = "https://ntfy.sh";
+const enc8 = new TextEncoder(), dec8 = new TextDecoder();
+const b64e = (u8) => { let s = ""; u8.forEach((b) => (s += String.fromCharCode(b))); return btoa(s); };
+const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+async function derive(pass) {
+  const base = await crypto.subtle.importKey("raw", enc8.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc8.encode(SALT), iterations: ITER }, base, 512));
+  const key = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-GCM", false, ["encrypt", "decrypt"]);
+  const tid = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bits.slice(32)))).slice(0, 24);
+  return { key, up: "aoi-up-" + tid, dn: "aoi-dn-" + tid };
+}
+async function enc(key, obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc8.encode(JSON.stringify(obj))));
+  const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12);
+  return b64e(out);
+}
+async function dec(key, s) {
+  const raw = b64d(s);
+  return JSON.parse(dec8.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12))));
+}
+if (typeof module !== "undefined") module.exports = { derive, enc, dec };
+
+// ---------- UI (browser only) ----------
+if (typeof document !== "undefined") {
+  const VERSION = "v5 " + "28.11 12:55";
+  const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
+  window.addEventListener("error", (e) => showErr(e.message || "unknown"));
+  window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
+  let gotSnap = false, S = null, shown = new Set(), pending = {};
+  const $ = (id) => document.getElementById(id);
+  const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.dir = "auto"; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
+  async function poll() {
+    try {
+      const r = await fetch(`${NTFY}/${S.dn}/json?poll=1&since=3h`);
+      const lines = (await r.text()).split("\n").filter(Boolean);
+      let snap = null, total = 0, okc = 0;
+      for (const l of lines) {
+        let m; try { m = JSON.parse(l); } catch { continue; }
+        if (m.event !== "message") continue;
+        total++;
+        let d; try { d = await dec(S.key, m.message); } catch { continue; }
+        okc++;
+        if (d.kind === "snap" && (!snap || d.ts > snap.ts)) snap = d;
+        if (d.kind === "reply" && !shown.has(m.id)) { shown.add(m.id); add("bot", d.text); delete pending[d.re]; }
+      }
+      if (snap) { gotSnap = true; board(snap); $("diag").style.display = "none"; }
+      else if (total === 0) showErr("אין שום הודעה בערוץ של הסיסמה הזו. כנראה הסיסמה שגויה (הקלדה/אות גדולה/שפה). לחץ 👁 ובדוק, ורענן.");
+      else if (okc === 0) showErr("יש הודעות בערוץ אבל לא ניתן לפענח אותן: הסיסמה לא תואמת.");
+      $("wait").textContent = Object.keys(pending).length ? `ממתין לתשובה (${Object.keys(pending).length}). הסוכנים בודקים כל עד 5 דקות.` : "";
+    } catch (e) { showErr("אין חיבור ל-ntfy.sh (" + (e && e.message || e) + "). מנסה שוב..."); }
+  }
+  function board(s) {
+    const age = Math.round((Date.now() / 1000 - s.ts) / 60);
+    $("board").innerHTML = "";
+    const row = (t) => { const d = document.createElement("div"); d.textContent = t; $("board").appendChild(d); };
+    row(`נתונים מלפני ${age} דק'. Equity $${s.equity}, מזומן $${s.cash}, tick לפני ${s.tick_age_min} דק'.`);
+    row(`פוזיציות (${s.positions.length}): ` + s.positions.map((p) => `${p.s} x${p.q}`).join(", "));
+    row(`Watchdog: ${s.watchdog.n} ממצאים, ${s.watchdog.critical} קריטיים.`);
+    row("סוכנים: " + Object.entries(s.agents).map(([k, v]) => `${k}: ${v}`).join(" | "));
+  }
+  async function unlock() {
+    const p = $("pass").value.trim(); if (!p) { $("lerr").textContent = "הקלד סיסמה."; return; }
+    $("unlock").disabled = true; $("unlock").textContent = "מחשב...";
+    try { S = await derive(p); } catch (e) { showErr("הצפנה לא נתמכת בדפדפן הזה: " + (e && e.message || e)); $("unlock").disabled = false; $("unlock").textContent = "פתח"; return; } sessionStorage.setItem("aoi", p);
+    $("lock").style.display = "none"; $("app").style.display = "block";
+    add("bot", "מחובר. כתוב לי חופשי בעברית ואענה מנתונים אמיתיים (עד 5 דקות). קיצורים: status, positions, scorecard, explain TICKER, watchdog.");
+    poll(); setInterval(poll, 20000);
+    setTimeout(() => { if (!gotSnap) add("bot", "לא התקבלו נתונים. אם הסיסמה שגויה לא יהיו נתונים לעולם: רענן והקלד שוב (👁 מציג את מה שהקלדת)."); }, 30000);
+  }
+  async function send() {
+    const t = $("msg").value.trim(); if (!t || !S) return; $("msg").value = "";
+    const id = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); pending[id] = 1; add("me", t); add("bot", "התקבל. ממתין לתשובה, עד 5 דקות (אין שרת דלוק).");
+    try { await fetch(`${NTFY}/${S.up}`, { method: "POST", body: await enc(S.key, { id, ts: Date.now() / 1000, text: t }) }); }
+    catch (e) { add("bot", "שליחה נכשלה: " + (e && e.message || e)); delete pending[id]; }
+  }
+  window.addEventListener("DOMContentLoaded", () => {
+    $("ver").textContent = "גרסה " + VERSION + (window.crypto && crypto.subtle ? "" : " | אין crypto.subtle");
+    $("unlock").onclick = unlock; $("lf").onsubmit = (e) => { e.preventDefault(); unlock(); return false; };
+    $("eye").onclick = () => { const i = $("pass"); i.type = i.type === "password" ? "text" : "password"; };
+    $("send").onclick = send; $("msg").onkeydown = (e) => e.key === "Enter" && send();
+    const p = sessionStorage.getItem("aoi"); if (p) { $("pass").value = p; unlock(); }
+  });
+}
