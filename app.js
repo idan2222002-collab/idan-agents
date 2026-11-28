@@ -28,7 +28,7 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 if (typeof document !== "undefined") {
   let S = null, shown = new Set(), pending = {};
   const $ = (id) => document.getElementById(id);
-  const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
+  const add = (cls, text) => { const d = document.createElement("div"); d.className = "m " + cls; d.dir = "auto"; d.textContent = text; $("log").appendChild(d); $("log").scrollTop = 1e9; };
   async function poll() {
     try {
       const r = await fetch(`${NTFY}/${S.dn}/json?poll=1&since=3h`);
