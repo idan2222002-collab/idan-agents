@@ -26,7 +26,7 @@ if (typeof module !== "undefined") module.exports = { derive, enc, dec };
 
 // ---------- UI (browser only) ----------
 if (typeof document !== "undefined") {
-  const VERSION = "v5 " + "28.11 12:55";
+  const VERSION = "v2.1 28.11 13:06";
   const showErr = (m) => { const e = document.getElementById("diag"); if (e) { e.textContent = "שגיאה: " + m; e.style.display = "block"; } };
   window.addEventListener("error", (e) => showErr(e.message || "unknown"));
   window.addEventListener("unhandledrejection", (e) => showErr((e.reason && e.reason.message) || String(e.reason)));
